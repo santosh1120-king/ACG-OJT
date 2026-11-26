@@ -12,6 +12,7 @@ import ApprovalQueue from '../components/dashboard/ApprovalQueue';
 import ActivityTimeline from '../components/dashboard/ActivityTimeline';
 import ErrorPanel from '../components/dashboard/ErrorPanel';
 import QuickActions from '../components/dashboard/QuickActions';
+import { ArrowUpRight, Sparkles, TerminalSquare } from 'lucide-react';
 
 export default function Dashboard() {
   // Store the data and connection state needed to draw the dashboard.
@@ -53,7 +54,7 @@ export default function Dashboard() {
     }
 
     return () => {
-      if (socket && typeof socket.close === 'function') socket.close();
+      if (socket && typeof socket.closeSafely === 'function') socket.closeSafely();
       setIsConnected(false);
     };
   }, []);
@@ -118,18 +119,25 @@ export default function Dashboard() {
           <div className="max-w-7xl mx-auto space-y-6">
             
             {/* Welcome Section */}
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-              <div>
-                <h1 className="text-2xl font-bold text-slate-800">Good morning, {user?.name?.split(' ')[0] || 'Developer'}</h1>
-                <p className="text-slate-500 text-sm mt-1">Monitor your autonomous development workflows and project progress.</p>
-              </div>
-              <div className="flex gap-3 w-full sm:w-auto">
-                <button onClick={() => navigate('/runs')} className="flex-1 sm:flex-none px-4 py-2 bg-white text-slate-700 border border-slate-300 rounded-lg text-sm font-medium hover:bg-slate-50 transition-colors">
-                  Start Agent Run
-                </button>
-                <button onClick={() => navigate('/projects/new')} className="flex-1 sm:flex-none px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 transition-colors shadow-sm shadow-indigo-200">
-                  + Create New Project
-                </button>
+            <div className="relative overflow-hidden rounded-2xl bg-slate-950 p-6 sm:p-8 shadow-xl shadow-indigo-950/15">
+              <div className="absolute -right-24 -top-28 h-72 w-72 rounded-full bg-indigo-500/30 blur-3xl" />
+              <div className="absolute bottom-0 left-1/3 h-36 w-72 rounded-full bg-cyan-400/10 blur-3xl" />
+              <div className="relative flex flex-col sm:flex-row justify-between items-start sm:items-center gap-6">
+                <div>
+                  <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-indigo-300/20 bg-indigo-400/10 px-3 py-1 text-xs font-semibold text-indigo-200">
+                    <Sparkles className="h-3.5 w-3.5" /> Autonomous development workspace
+                  </div>
+                  <h1 className="text-3xl font-bold tracking-tight text-white">Good morning, {user?.name?.split(' ')[0] || 'Developer'}.</h1>
+                  <p className="mt-2 max-w-xl text-sm text-slate-300">Plan features, supervise agents, and ship changes from one project-aware command center.</p>
+                </div>
+                <div className="flex gap-3 w-full sm:w-auto">
+                  <button onClick={() => navigate('/runs')} className="flex-1 sm:flex-none px-4 py-2.5 bg-white/10 text-white border border-white/15 rounded-xl text-sm font-semibold hover:bg-white/15 transition-colors flex items-center justify-center gap-2">
+                    <TerminalSquare className="h-4 w-4" /> Start Agent Run
+                  </button>
+                  <button onClick={() => navigate('/projects/new')} className="flex-1 sm:flex-none px-4 py-2.5 bg-white text-slate-950 rounded-xl text-sm font-bold hover:bg-indigo-50 transition-colors shadow-lg flex items-center justify-center gap-2">
+                    New Project <ArrowUpRight className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
             </div>
 

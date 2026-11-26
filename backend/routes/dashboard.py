@@ -1,10 +1,12 @@
 import asyncio
 import logging
-from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect, status
 from services.jwt import get_current_user, decode_token
 from agent.orchestrator.state import run_store
 from database import get_supabase
 from models.agent import RunStatus
+from models.agent import ProjectCreateRequest, ProjectUpdateRequest
+from services.workspace import workspace_service
 
 logger = logging.getLogger(__name__)
 
@@ -17,7 +19,7 @@ async def get_projects(current_user: dict = Depends(get_current_user)):
     """Return saved projects, or an empty list when the database is unavailable."""
     try:
         supabase = get_supabase()
-        response = supabase.table("projects").select("*").execute()
+        response = supabase.table("projects").select("*").eq("owner_id", current_user.get("sub") or current_user.get("id")).execute()
         return response.data or []
     except Exception as e:
         logger.warning(f"Failed to fetch projects from Supabase: {e}")
@@ -25,20 +27,25 @@ async def get_projects(current_user: dict = Depends(get_current_user)):
 
 
 @router.post("/projects")
-async def create_project(payload: dict, current_user: dict = Depends(get_current_user)):
+async def create_project(payload: ProjectCreateRequest, current_user: dict = Depends(get_current_user)):
     """Create a project using values sent from the browser."""
     try:
         supabase = get_supabase()
+        repository = workspace_service.resolve_repository(payload.repository_path)
         new_project = {
-            "name": payload.get("name", "New Project"),
-            "repository_path": payload.get("repository_path", "/workspace"),
+            "name": payload.name,
+            "description": payload.description,
+            "repository_path": str(repository),
             "owner_id": current_user.get("sub") or current_user.get("id")
         }
         res = supabase.table("projects").insert(new_project).execute()
         return res.data[0] if res.data else new_project
+    except HTTPException:
+        # Preserve validation errors so the UI can tell the user how to correct the path.
+        raise
     except Exception as e:
-        logger.warning(f"Failed to create project in Supabase: {e}")
-        return {"id": "proj-1", "name": payload.get("name", "New Project"), "repository_path": "/workspace"}
+        logger.warning("Failed to create project in Supabase: %s", e)
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Project storage is unavailable.") from e
 
 
 @router.get("/runs/active")

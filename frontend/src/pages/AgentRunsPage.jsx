@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import Sidebar from '../components/dashboard/Sidebar';
 import DashboardHeader from '../components/dashboard/DashboardHeader';
 import { agentRunsAPI } from '../services/api';
+import { dashboardService } from '../services/dashboardService';
 import { Play, CheckCircle, AlertCircle, Clock, ShieldCheck, Loader2 } from 'lucide-react';
 
 export default function AgentRunsPage() {
@@ -12,16 +13,32 @@ export default function AgentRunsPage() {
   const [error, setError] = useState(null);
   const [logs, setLogs] = useState([]);
   const [approvalNotes, setApprovalNotes] = useState('');
+  const [projects, setProjects] = useState([]);
+  const [projectId, setProjectId] = useState('');
+
+  useEffect(() => {
+    const loadProjects = async () => {
+      const savedProjects = await dashboardService.getProjects();
+      setProjects(savedProjects);
+      if (savedProjects.length) setProjectId(savedProjects[0].id);
+    };
+    loadProjects();
+  }, []);
 
   const handleStartRun = async (e) => {
     // Create an AI run from the written requirement and start a fresh visible log.
     e.preventDefault();
-    if (!requirement.trim()) return;
+    if (!requirement.trim() || !projectId) return;
     setLoading(true);
     setError(null);
     setLogs([]);
     try {
-      const run = await agentRunsAPI.start({ requirement });
+      const selectedProject = projects.find((project) => project.id === projectId);
+      const run = await agentRunsAPI.start({
+        requirement: requirement.trim(),
+        project_id: projectId,
+        repository_path: selectedProject.repository_path,
+      });
       setActiveRun(run);
       setLogs((prev) => [...prev, `[SYSTEM] Started agent run ${run.id}. Agent: ${run.current_agent}`]);
     } catch (err) {
@@ -42,7 +59,7 @@ export default function AgentRunsPage() {
         }
       });
       return () => {
-        if (socket && typeof socket.close === 'function') socket.close();
+        if (socket && typeof socket.closeSafely === 'function') socket.closeSafely();
       };
     } catch (e) {
       console.warn('WebSocket connection error:', e);
@@ -91,9 +108,25 @@ export default function AgentRunsPage() {
                   required
                 />
               </div>
+              <div>
+                <label className="block text-sm font-semibold text-slate-700 mb-2">Project Repository</label>
+                <select
+                  value={projectId}
+                  onChange={(e) => setProjectId(e.target.value)}
+                  disabled={!projects.length || loading}
+                  className="w-full p-3 rounded-lg border border-slate-300 bg-white text-sm disabled:bg-slate-100"
+                  required
+                >
+                  {projects.length === 0 ? (
+                    <option value="">Create a project before starting a run</option>
+                  ) : projects.map((project) => (
+                    <option key={project.id} value={project.id}>{project.name} — {project.repository_path}</option>
+                  ))}
+                </select>
+              </div>
               <button
                 type="submit"
-                disabled={loading || !requirement.trim()}
+                disabled={loading || !requirement.trim() || !projectId}
                 className="px-5 py-2.5 bg-indigo-600 text-white font-medium text-sm rounded-lg hover:bg-indigo-700 transition-colors shadow-sm disabled:opacity-50 flex items-center gap-2"
               >
                 {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}

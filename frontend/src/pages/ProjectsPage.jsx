@@ -11,7 +11,9 @@ export default function ProjectsPage() {
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [name, setName] = useState('');
-  const [repoPath, setRepoPath] = useState('/workspace');
+  const [repoPath, setRepoPath] = useState('');
+  const [createError, setCreateError] = useState('');
+  const [isCreating, setIsCreating] = useState(false);
 
   useEffect(() => {
     // Fetch projects once when the page first appears.
@@ -28,14 +30,26 @@ export default function ProjectsPage() {
   const handleCreate = async (e) => {
     // Stop the browser's normal form submit, then send the new project to the backend.
     e.preventDefault();
+    setCreateError('');
+    setIsCreating(true);
     try {
-      await api.post('/api/projects', { name, repository_path: repoPath });
+      await api.post('/api/projects', { name: name.trim(), repository_path: repoPath.trim() });
       setShowModal(false);
       setName('');
-      loadProjects();
+      setRepoPath('');
+      await loadProjects();
     } catch (err) {
       console.error('Failed to create project:', err);
+      setCreateError(err.response?.data?.detail || 'Unable to create the project. Please try again.');
+    } finally {
+      setIsCreating(false);
     }
+  };
+
+  const closeModal = () => {
+    if (isCreating) return;
+    setShowModal(false);
+    setCreateError('');
   };
 
   return (
@@ -120,23 +134,28 @@ export default function ProjectsPage() {
                       type="text"
                       value={repoPath}
                       onChange={(e) => setRepoPath(e.target.value)}
-                      placeholder="/workspace"
+                      placeholder="/srv/agent-workspaces/tic-tac-toe"
+                      required
                       className="w-full p-2.5 rounded-lg border text-sm font-mono"
                     />
+                    <p className="mt-1 text-xs text-slate-500">Use an existing repository directory inside the server&apos;s configured workspace root.</p>
                   </div>
+                  {createError && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{createError}</p>}
                   <div className="flex justify-end gap-2 pt-2">
                     <button
                       type="button"
-                      onClick={() => setShowModal(false)}
+                      onClick={closeModal}
+                      disabled={isCreating}
                       className="px-4 py-2 bg-slate-100 text-slate-700 text-sm rounded-lg hover:bg-slate-200"
                     >
                       Cancel
                     </button>
                     <button
                       type="submit"
+                      disabled={isCreating}
                       className="px-4 py-2 bg-indigo-600 text-white text-sm rounded-lg hover:bg-indigo-700 font-semibold"
                     >
-                      Create
+                      {isCreating ? 'Creating…' : 'Create'}
                     </button>
                   </div>
                 </form>

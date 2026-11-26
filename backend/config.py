@@ -2,6 +2,7 @@
 from pydantic_settings import BaseSettings
 # Import the helper that reads a local `.env` file during development.
 from dotenv import load_dotenv
+from pathlib import Path
 
 # Load local secret/configuration values before the Settings class is created.
 load_dotenv()
@@ -25,14 +26,39 @@ class Settings(BaseSettings):
     openai_api_key: str = ""
     # The OpenAI model name used by those agents.
     openai_model: str = "gpt-4o-mini"
+    # The Gemini key used by the planning and coding agents when configured.
+    gemini_api_key: str = ""
+    # The Gemini model name used by those agents.
+    gemini_model: str = "gemini-3.8-flash"
+    # Comma-separated browser origins allowed to call the deployed API.
+    cors_origins: str = ""
     # The folder made available to the isolated coding container.
     agent_workspace: str = "/workspace"
+    # The only host directory that may be mounted into an agent container.
+    agent_workspace_root: str = "/workspace"
     # The Docker image used to run generated commands safely.
     docker_image: str = "acg-agent-sandbox:latest"
     # The maximum number of validation retries allowed for one run.
     agent_max_retries: int = 2
     # The longest a Docker command may run before it is stopped.
     agent_command_timeout_seconds: int = 120
+    # Limit context collection and RAG results to predictable sizes.
+    rag_chunk_size: int = 1600
+    rag_chunk_overlap: int = 200
+    rag_max_results: int = 8
+
+    def workspace_root_path(self) -> Path:
+        """Return the resolved host workspace root used for path containment checks."""
+        return Path(self.agent_workspace_root).expanduser().resolve()
+
+    def cors_origin_list(self) -> list[str]:
+        """Return configured CORS origins, retaining local development defaults."""
+        local_origins = [
+            "http://localhost:5173", "http://localhost:5174", "http://localhost:3000",
+            "http://127.0.0.1:5173", "http://127.0.0.1:5174",
+        ]
+        configured = [origin.strip().rstrip("/") for origin in self.cors_origins.split(",") if origin.strip()]
+        return list(dict.fromkeys([*local_origins, *configured]))
 
 
 # Create one shared settings object for the rest of the backend to import.

@@ -1,7 +1,8 @@
 import axios from 'axios';
 
-// The backend server address used while developing this project locally.
-const API_BASE_URL = 'http://localhost:8000';
+// Use an explicit backend URL in deployed builds and the local API during development.
+export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000').replace(/\/$/, '');
+export const WEBSOCKET_BASE_URL = API_BASE_URL.replace(/^http/, 'ws');
 
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -42,8 +43,15 @@ export const agentRunsAPI = {
   approve: (runId, approved, notes) => api.post(`/agent-runs/${runId}/approval`, { approved, notes }),
   connectEvents: (runId, onEvent) => {
     const token = localStorage.getItem('access_token');
-    const socket = new WebSocket(`ws://localhost:8000/agent-runs/${runId}/events?token=${encodeURIComponent(token || '')}`);
+    const socket = new WebSocket(`${WEBSOCKET_BASE_URL}/agent-runs/${runId}/events?token=${encodeURIComponent(token || '')}`);
     socket.onmessage = (message) => onEvent(JSON.parse(message.data));
+    socket.closeSafely = () => {
+      if (socket.readyState === WebSocket.CONNECTING) {
+        socket.addEventListener('open', () => socket.close(), { once: true });
+      } else if (socket.readyState === WebSocket.OPEN) {
+        socket.close();
+      }
+    };
     return socket;
   },
 };

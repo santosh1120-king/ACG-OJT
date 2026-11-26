@@ -8,6 +8,8 @@ from routes.auth import router as auth_router
 from routes.agent_runs import router as agent_runs_router
 # Import the URLs that supply data for the dashboard.
 from routes.dashboard import router as dashboard_router
+# Import deployment configuration used by CORS.
+from config import settings
 # Import Python's built-in logging tool for server messages.
 import logging
 
@@ -17,13 +19,7 @@ app = FastAPI(title="ACG OJT API")
 # Allow the local React development servers to call this API from a browser.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://localhost:5174",
-        "http://localhost:3000",
-        "http://127.0.0.1:5173",
-        "http://127.0.0.1:5174",
-    ],
+    allow_origins=settings.cors_origin_list(),
     allow_origin_regex=r"https?://(localhost|127\.0\.0\.1)(:\d+)?$",
     allow_credentials=True,
     allow_methods=["*"],
@@ -47,3 +43,9 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 async def root():
     # Return JSON that confirms the server is available.
     return {"message": "ACG OJT API is running"}
+
+
+@app.get("/health")
+async def health():
+    """Return a lightweight readiness response for deployment platforms."""
+    return {"status": "ok"}

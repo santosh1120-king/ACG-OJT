@@ -33,12 +33,35 @@ class CoderAgent:
 
     # Prepare a proposed code change for one task without directly changing the user's files.
     async def prepare(self, task: TaskPlanItem, repository_path: str) -> dict:
+        if settings.gemini_api_key:
+            from google import genai
+            from google.genai import types
+
+            client = genai.Client(api_key=settings.gemini_api_key)
+            response = await client.aio.models.generate_content(
+                model=settings.gemini_model,
+                contents=(
+                    "You are a surgical coding agent. Return JSON with summary, modified_files and patch. "
+                    "patch must be a unified git diff only; modify only files needed for the task.\n\n"
+                    f"Task: {task.model_dump_json()}\nRepository context:\n"
+                    f"{self._context(repository_path)}"
+                ),
+                config=types.GenerateContentConfig(response_mime_type="application/json"),
+            )
+            result = json.loads(response.text or "{}")
+            return {
+                "task_id": task.task_id,
+                "summary": result.get("summary", "Patch prepared."),
+                "modified_files": result.get("modified_files", []),
+                "patch": result.get("patch", ""),
+            }
+
         # Stop safely when no OpenAI key has been configured for this backend.
         if not settings.openai_api_key:
             # Return the same data shape as a normal result, but with an empty patch.
             return {
                 "task_id": task.task_id,
-                "summary": "OpenAI is not configured; no implementation patch was generated.",
+                "summary": "No Gemini or OpenAI API key is configured; no implementation patch was generated.",
                 "modified_files": [],
                 "patch": "",
             }

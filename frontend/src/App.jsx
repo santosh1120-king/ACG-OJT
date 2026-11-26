@@ -139,7 +139,7 @@ function AppRoutes() {
 // Start routing, then make login information available to every page.
 export default function App() {
   return (
-    <BrowserRouter>
+    <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <AuthProvider>
         <AppRoutes />
       </AuthProvider>

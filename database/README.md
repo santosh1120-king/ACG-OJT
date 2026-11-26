@@ -1,6 +1,11 @@
 # Database Schema - ACG OJT
 
-## Users Table
+This directory contains database migration scripts for Supabase PostgreSQL.
+
+## Core Tables Overview
+
+### 1. `users`
+Tracks authenticated developers signed in via Google OAuth.
 
 | Column      | Type        | Constraints                  | Description                  |
 |-------------|-------------|------------------------------|------------------------------|
@@ -12,19 +17,29 @@
 | created_at  | TIMESTAMPTZ | DEFAULT NOW()                | Account creation timestamp   |
 | updated_at  | TIMESTAMPTZ | DEFAULT NOW()                | Last update timestamp        |
 
-## Relationships
+### 2. `projects`
+Workspaces registered by users to run autonomous coding workflows against local repositories.
 
-- One user can have many projects (future feature)
-- One user can have many agent activities (future feature)
+| Column           | Type        | Constraints                 | Description                              |
+|------------------|-------------|-----------------------------|------------------------------------------|
+| id               | UUID        | PRIMARY KEY                 | Unique project identifier                |
+| owner_id         | UUID        | REFERENCES users(id)        | Owning user                              |
+| name             | TEXT        | NOT NULL                    | Project display name                     |
+| description      | TEXT        | DEFAULT ''                  | Optional project description             |
+| repository_path  | TEXT        | NULLABLE                    | Workspace filesystem path                |
+| created_at       | TIMESTAMPTZ | DEFAULT NOW()                | Timestamp                                |
+| updated_at       | TIMESTAMPTZ | DEFAULT NOW()                | Timestamp                                |
 
-## RLS Policies
+### 3. Knowledge & Embeddings (`project_documents`, `knowledge_chunks`)
+Enables semantic codebase search using the PostgreSQL `pgvector` extension (1536-dimensional vectors).
 
-| Policy        | Operation | Description                    |
-|---------------|-----------|--------------------------------|
-| Allow inserts | INSERT    | Backend can create new users   |
-| Allow reads   | SELECT    | Anyone can read user data      |
-| Allow updates | UPDATE    | Users can update their records |
+### 4. Workflow Execution (`agent_runs`, `tasks`, `agent_actions`, `approvals`, `artifacts`)
+- `agent_runs`: Stores overall workflow state (`planning`, `awaiting_approval`, `running`, `completed`, `failed`).
+- `tasks`: Discrete implementation tasks with acceptance criteria and validation commands.
+- `agent_actions`: Immutable audit trail of agent transitions, patches, and command outputs.
+- `approvals`: Human-in-the-loop decisions (approved/rejected with reviewer notes).
+- `artifacts`: Generated git diff patches and validation reports.
 
-## Run Schema
+## Setup Instructions
 
-Execute `database/schema.sql` in Supabase SQL Editor to create the table.
+Execute `database/schema.sql` in the Supabase SQL Editor to create all tables and indexes.

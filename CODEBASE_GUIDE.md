@@ -44,6 +44,7 @@ Services contain reusable helpers used by more than one route.
 
 - `jwt.py` creates and checks login tokens. A token is a small signed string that proves a user has already signed in.
 - `google.py` asks Google to confirm that a login token is genuine, then extracts the user's Google ID, email, name, and avatar.
+- `workspace.py` ensures project and repository file paths stay securely confined inside the designated workspace folder, preventing path traversal attacks.
 - `__init__.py` is an empty package marker.
 
 ### `backend/models/`
@@ -56,11 +57,14 @@ Models describe the shape of data accepted or returned by the API. They use Pyda
 
 ### `backend/agent/`
 
-This folder is the AI-workflow engine. The orchestrator coordinates the smaller agents below.
+This folder is the AI-workflow engine. The orchestrator coordinates the smaller agents below using LangGraph state graphs.
 
 - `orchestrator/orchestrator.py` is the main conductor. It creates a run, asks for a plan, waits for a human approval, prepares a patch, runs validation, and records the final result.
+- `orchestrator/graph.py` defines the state machine graphs using LangGraph (`build_planning_graph` and `build_execution_graph`), ensuring explicit conditional branching and bounded retry loops.
 - `orchestrator/state.py` temporarily keeps active runs in the server's memory so routes can quickly find them.
 - `planner/planner.py` turns the user's request into small ordered tasks. If no OpenAI key exists, it creates one basic fallback task.
+- `architect/architect.py` inspects the target codebase without modifying files, detecting technology stacks (Python, Frontend, Docker, etc.) and file structure.
+- `rag/retrieval.py` indexes project files and searches for relevant code context while strictly omitting `.env` secrets, vendor dependencies, and oversized binaries.
 - `coder/coder.py` asks OpenAI to prepare a Git patch for one task. It only prepares the patch; it does not directly edit the user's project.
 - `executor/executor.py` runs approved commands inside Docker, with no network access and CPU/memory limits.
 - `executor/command_policy.py` rejects clearly unsafe commands before Docker starts.

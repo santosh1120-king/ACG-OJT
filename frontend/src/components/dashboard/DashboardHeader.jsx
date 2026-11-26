@@ -6,15 +6,18 @@ export default function DashboardHeader({ isConnected }) {
   const { user } = useAuth();
 
   return (
-    <header className="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between sticky top-0 z-10">
+    <header className="border-b border-slate-200/80 bg-white/80 px-6 py-4 backdrop-blur-xl flex items-center justify-between sticky top-0 z-10">
       <div className="flex items-center gap-4 flex-1">
-        <h2 className="text-xl font-semibold text-slate-800 hidden sm:block">Dashboard</h2>
+        <div className="hidden sm:block">
+          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-indigo-500">Overview</p>
+          <h2 className="text-lg font-bold tracking-tight text-slate-900">Command Center</h2>
+        </div>
         <div className="relative max-w-md w-full ml-0 sm:ml-8">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-          <input 
+          <input
             type="text" 
             placeholder="Search projects or tasks..." 
-            className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-colors"
+            className="w-full pl-10 pr-4 py-2.5 bg-slate-100/70 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-300 focus:bg-white transition-colors"
           />
         </div>
       </div>

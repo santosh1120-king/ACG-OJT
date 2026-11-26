@@ -1,0 +1,1 @@
+"""Repository architecture inspection agent."""
