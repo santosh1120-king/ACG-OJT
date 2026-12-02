@@ -1,3 +1,6 @@
+-- DEPRECATED: superseded by database/schema.sql (idempotent). Do not run this first: the permissive
+-- policies below are removed by database/security_rls.sql. See database/README.md.
+
 -- ==============================================================================
 -- ACG OJT - Minimal Supabase Authentication & Users Setup Script
 --

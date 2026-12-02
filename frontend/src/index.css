@@ -2,69 +2,115 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Set the default font, text color, and page background for the whole application. */
+/* ==========================================================================
+   Design tokens. Colors are RGB triplets so Tailwind can apply opacity
+   (e.g. bg-brand/10). Light is the default; dark applies with data-theme="dark".
+   ========================================================================== */
 :root {
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  color: #172033;
-  background: #f8fafc;
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
+  --canvas: 246 247 249;
+  --surface: 255 255 255;
+  --sunken: 241 243 246;
+  --line: 228 231 236;
+  --line-strong: 208 213 221;
+  --ink: 16 24 40;
+  --ink-2: 71 84 103;
+  --ink-3: 102 112 133;
+
+  --brand: 79 70 229;
+  --brand-strong: 67 56 202;
+  --brand-soft: 238 242 255;
+  --brand-ink: 55 48 163;
+  --on-brand: 255 255 255;
+
+  --nav: 11 18 32;
+  --nav-ink: 241 245 249;
+  --nav-muted: 148 163 184;
+
+  --ok: 22 128 74;
+  --ok-soft: 232 247 238;
+  --warn: 180 83 9;
+  --warn-soft: 255 247 232;
+  --bad: 185 28 28;
+  --bad-soft: 254 240 240;
+  --info: 3 105 161;
+  --info-soft: 232 244 253;
+
+  --code: 15 23 42;
+  --code-ink: 226 232 240;
+  --shadow: 16 24 40;
+  color-scheme: light;
 }
 
-/* Make width and height calculations include padding and borders everywhere. */
-* {
-  box-sizing: border-box;
+:root[data-theme='dark'] {
+  --canvas: 9 13 24;
+  --surface: 17 24 39;
+  --sunken: 24 33 52;
+  --line: 38 49 70;
+  --line-strong: 58 71 96;
+  --ink: 241 245 249;
+  --ink-2: 177 189 207;
+  --ink-3: 135 148 170;
+
+  --brand: 129 140 248;
+  --brand-strong: 165 180 252;
+  --brand-soft: 30 33 80;
+  --brand-ink: 199 210 254;
+  --on-brand: 15 23 42;
+
+  --nav: 7 11 20;
+  --nav-ink: 241 245 249;
+  --nav-muted: 133 148 172;
+
+  --ok: 74 222 128;
+  --ok-soft: 16 52 36;
+  --warn: 251 191 36;
+  --warn-soft: 56 42 12;
+  --bad: 248 113 113;
+  --bad-soft: 62 22 24;
+  --info: 125 211 252;
+  --info-soft: 12 42 62;
+
+  --code: 5 9 18;
+  --code-ink: 226 232 240;
+  --shadow: 0 0 0;
+  color-scheme: dark;
 }
 
-/* Ensure the React application can fill the full browser window. */
-html,
-body,
-#root {
-  min-width: 320px;
-  min-height: 100%;
-  margin: 0;
+@layer base {
+  html, body, #root { min-width: 320px; min-height: 100%; margin: 0; }
+  body {
+    @apply bg-canvas font-sans text-body text-ink antialiased;
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
+  }
+  * { @apply border-line; box-sizing: border-box; }
+  button, input, textarea, select { font: inherit; color: inherit; }
+  button:not(:disabled), [role='button']:not([aria-disabled='true']) { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 2px solid rgb(var(--brand)); outline-offset: 2px; }
+  ::selection { background: rgb(var(--brand) / 0.22); }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: rgb(var(--line-strong)); border: 3px solid transparent; background-clip: padding-box; border-radius: 999px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgb(var(--ink-3)); border: 3px solid transparent; background-clip: padding-box; }
+  ::-webkit-scrollbar-corner { background: transparent; }
 }
 
-body {
-  background:
-    radial-gradient(circle at 10% -10%, rgba(99, 102, 241, 0.16), transparent 30rem),
-    radial-gradient(circle at 90% 0%, rgba(14, 165, 233, 0.12), transparent 28rem),
-    #f8fafc;
-  color: #172033;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+/* Visually hidden but available to screen readers. */
+@layer utilities {
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+  .no-scrollbar { scrollbar-width: none; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  }
 }
 
-/* Keep the dashboard feeling intentional even when content is sparse. */
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  opacity: 0.35;
-  background-image: linear-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px), linear-gradient(90deg, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
-  background-size: 36px 36px;
-  mask-image: linear-gradient(to bottom, black, transparent 70%);
-}
-
-/* Make buttons and text fields use the same font as the page. */
-button,
-input {
-  font: inherit;
-}
-
-/* Give keyboard users a clear outline around the selected button. */
-button:focus-visible {
-  outline: 2px solid #6366f1;
-  outline-offset: 2px;
-}
-
-::selection {
-  background: #e0e7ff;
-  color: #1e1b4b;
-}
-
-::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-thumb { background: #cbd5e1; border: 3px solid transparent; background-clip: padding-box; border-radius: 999px; }
-::-webkit-scrollbar-thumb:hover { background: #94a3b8; border: 3px solid transparent; background-clip: padding-box; }
+/* Syntax highlighting token colors, shared by the editor and the diff viewer. */
+.tok-comment { color: rgb(var(--ink-3)); font-style: italic; }
+.tok-string { color: #0f8a5f; }
+.tok-number { color: #b45309; }
+.tok-keyword { color: #7c3aed; font-weight: 500; }
+.tok-literal { color: #0369a1; }
+[data-theme='dark'] .tok-string { color: #6ee7b7; }
+[data-theme='dark'] .tok-number { color: #fbbf24; }
+[data-theme='dark'] .tok-keyword { color: #c4b5fd; }
+[data-theme='dark'] .tok-literal { color: #7dd3fc; }

@@ -1,143 +1,81 @@
-# ACG OJT Codebase Guide
+# AutoDev OS Codebase Guide
 
-This guide explains the project in plain language. Read it before opening the code: it tells you where each feature lives and what each file is responsible for.
+A plain-language map of the project. Read it before opening the code: it says where each feature lives.
 
-## What this application does
+## What the application does
 
-This is a web application for running AI-assisted coding tasks. A user signs in with Google, creates a project, describes a software change, reviews the AI-created plan, and then allows the system to run the work in an isolated Docker container.
+A user signs in with Google, registers a project (a repository folder on the server), writes or uploads requirements,
+and starts an **agent run**. The agents plan the work, a human approves the plan, then the agents write code, apply it
+and test it inside a Docker sandbox, retry with the failure output when tests fail, and hand back a reviewed result.
 
-The project has three main parts:
+Three parts:
 
-1. `frontend/` is what the user sees and clicks in a browser.
-2. `backend/` is the API server. It receives requests, checks who the user is, and controls the AI workflow.
-3. `database/` contains the SQL instructions used to create the database tables in Supabase.
+1. `frontend/` - React + Vite + Tailwind single-page app.
+2. `backend/` - FastAPI server: API, authentication, the LangGraph agent workflow, WebSockets.
+3. `database/` - SQL for Supabase (PostgreSQL). See `database/README.md` for the setup order.
 
-## Root folder
+## Backend (`backend/`)
 
-- `Dockerfile.agent-sandbox` creates the restricted Docker environment used to run generated commands safely.
-- `.gitignore` lists files that Git should not save, such as secrets and generated files.
-- `CODEBASE_GUIDE.md` is this beginner-friendly map of the project.
+- `main.py` - creates the app, CORS, includes every router, checks security settings at startup and marks runs left
+  in progress by a previous server process as failed.
+- `config.py` - all settings from environment variables. `database.py` - the Supabase HTTP client (a shared pooled
+  connection, URL-encoded filters, `select/eq/in_/order/limit/insert/update/delete`) and `describe_db_error`.
 
-## Backend folder
+### `routes/` (URLs)
+| File | URLs |
+|---|---|
+| `auth.py` | `POST /auth/google`, `GET/PATCH /auth/me` |
+| `projects.py` | `/api/projects` list, create, get, update, delete (with ownership and repository-overlap checks) |
+| `requirements.py` | `/api/projects/{id}/requirements` CRUD and `/upload` (txt, md, docx, pdf) |
+| `workspace.py` | `/api/projects/{id}/workspace/` `tree`, `file` (read/save/create/delete), `search` |
+| `agent_runs.py` | `/agent-runs` start, list, get, `/events/history`, `/approval`, and the run WebSocket |
+| `dashboard.py` | `/api/dashboard/summary`, `/runs/active`, `/approvals/pending`, `/activity/recent`, `/errors/recent`, `/notifications`, dashboard WebSocket |
+| `system.py` | `/api/system/status` - database schema, key role, AI provider, Docker, limits |
 
-The backend is a Python FastAPI server. FastAPI turns Python functions into web addresses (API endpoints) that the frontend can call.
+### `services/`
+- `access.py` - **every ownership check lives here** (`get_owned_project`, `get_owned_run`...). A repository path always
+  comes from the stored project, never from the browser.
+- `runs.py` - merges live and stored runs for lists; `documents.py` - text extraction and upload validation;
+  `workspace.py` - keeps file paths inside the workspace root; `jwt.py`, `google.py` - sign-in;
+  `redact.py` - removes secrets from anything stored or shown; `streaming.py` - the WebSocket send loop.
 
-- `main.py` starts the API application, permits the local frontend to call it, and connects each group of API endpoints.
-- `config.py` reads settings such as database keys, Google credentials, Docker settings, and OpenAI settings from environment variables.
-- `database.py` is a small helper that sends read, create, and update requests to Supabase.
-- `requirements.txt` lists Python packages that must be installed before the backend can run.
-- `supabase_setup.sql` is an older/minimal database setup script. The complete table design is in `database/schema.sql`.
-- `AGENT_SETUP.md` explains the environment variables and Docker image needed for the autonomous-agent feature.
+### `agent/` (the workflow engine)
+- `orchestrator/graph.py` - the two LangGraph state graphs (planning, execution) and the retry/stop rules.
+  **Every value nodes pass to each other must be declared in `WorkflowState`**, or LangGraph silently drops it.
+- `orchestrator/orchestrator.py` - the nodes: emits typed events, persists everything, enforces the approval gate,
+  reverts a failed attempt before a retry. `patch_utils.py` - reads diffs and refuses unsafe paths.
+- `planner/` (tasks, dependency ordering, unsafe-command removal), `architect/`, `coder/` (patch from the most relevant
+  files, never secrets), `executor/` (Docker + `command_policy.py`), `validator/`, `debugger/` (classifies failures and
+  writes the feedback the coder reads), `reviewer/`, `rag/retrieval.py` (project-scoped lexical search),
+  `memory/context_manager.py` (Supabase persistence), `common/events.py` (live event broker).
 
-### `backend/routes/`
+### `tests/`
+`python -m pytest` runs 176 tests. `fake_postgrest.py` is an in-memory emulation of Supabase's REST API, so route and
+workflow tests exercise the real query-building code and two-user isolation. `base.py` sets up users, a workspace root
+and a fake database.
 
-Routes are the web addresses that the frontend calls.
+## Frontend (`frontend/src/`)
 
-- `auth.py` handles Google sign-in and the `get my profile` request.
-- `agent_runs.py` starts an AI run, returns its latest status, records an approval decision, and streams live run updates.
-- `dashboard.py` supplies projects, active runs, approvals, activity, errors, and dashboard WebSocket heartbeats.
-- `__init__.py` marks this folder as a Python package. It contains no application logic.
+- `App.jsx` - routes and route guards; pages load on demand. `main.jsx` - entry point.
+- `index.css` + `tailwind.config.js` - **the design system**: colour, typography, radius and shadow tokens as CSS
+  variables with light and dark values. Use the semantic names (`bg-surface`, `text-ink-2`, `text-brand`...), not raw colours.
+- `context/` - `AuthContext` (session), `ThemeContext` (light/dark/system), `LiveContext` (one WebSocket for the
+  header, sidebar badge and dashboard).
+- `services/api.js` - every backend call; `services/socket.js` - WebSocket with automatic reconnection.
+- `hooks/` - `useAsync`, `useLiveRun` (run + history + live events, de-duplicated by id), `useProjectSelection`.
+- `lib/` - pure, tested logic: `workflow.js` (event labels, merging, pipeline stage states), `diff.js`, `highlight.js`, `format.js`.
+- `components/ui/` - Button, IconButton (requires an accessible label), Tooltip, Modal, ConfirmDialog, Dropdown, Tabs,
+  DataTable, StatusBadge, MetricCard, Field, Toast and the Loading/Error/Empty states.
+- `components/layout/` - AppShell, Sidebar (collapsible, mobile drawer), Header (search, connection, theme, notifications, user menu).
+- `components/runs/`, `components/workspace/`, `components/code/`, `components/projects/`, `components/dashboard/` - feature pieces.
+- `pages/` - Dashboard, ProjectsPage, ProjectDetail, Requirements, RunsPage, **RunMonitor**, **Workspace**, Reviews, History, Settings, Login, NotFound.
 
-### `backend/services/`
-
-Services contain reusable helpers used by more than one route.
-
-- `jwt.py` creates and checks login tokens. A token is a small signed string that proves a user has already signed in.
-- `google.py` asks Google to confirm that a login token is genuine, then extracts the user's Google ID, email, name, and avatar.
-- `workspace.py` ensures project and repository file paths stay securely confined inside the designated workspace folder, preventing path traversal attacks.
-- `__init__.py` is an empty package marker.
-
-### `backend/models/`
-
-Models describe the shape of data accepted or returned by the API. They use Pydantic, which checks that data has the expected fields and types.
-
-- `user.py` describes a user and the login response.
-- `agent.py` describes an AI run, its tasks, command results, approvals, and status values such as `planning` or `completed`.
-- `__init__.py` is an empty package marker.
-
-### `backend/agent/`
-
-This folder is the AI-workflow engine. The orchestrator coordinates the smaller agents below using LangGraph state graphs.
-
-- `orchestrator/orchestrator.py` is the main conductor. It creates a run, asks for a plan, waits for a human approval, prepares a patch, runs validation, and records the final result.
-- `orchestrator/graph.py` defines the state machine graphs using LangGraph (`build_planning_graph` and `build_execution_graph`), ensuring explicit conditional branching and bounded retry loops.
-- `orchestrator/state.py` temporarily keeps active runs in the server's memory so routes can quickly find them.
-- `planner/planner.py` turns the user's request into small ordered tasks. If no OpenAI key exists, it creates one basic fallback task.
-- `architect/architect.py` inspects the target codebase without modifying files, detecting technology stacks (Python, Frontend, Docker, etc.) and file structure.
-- `rag/retrieval.py` indexes project files and searches for relevant code context while strictly omitting `.env` secrets, vendor dependencies, and oversized binaries.
-- `coder/coder.py` asks OpenAI to prepare a Git patch for one task. It only prepares the patch; it does not directly edit the user's project.
-- `executor/executor.py` runs approved commands inside Docker, with no network access and CPU/memory limits.
-- `executor/command_policy.py` rejects clearly unsafe commands before Docker starts.
-- `validator/validator.py` runs each task's validation commands and reports whether they passed.
-- `debugger/debugger.py` collects failed command output so a reviewer can understand what went wrong.
-- `reviewer/reviewer.py` creates the final simple review summary after tasks finish.
-- `memory/context_manager.py` saves runs, tasks, actions, and approvals to Supabase so the history survives a server restart.
-- `common/events.py` passes live progress events from the workflow to connected browser windows.
-- Each nested `__init__.py` is an empty package marker, not executable feature code.
-
-## Frontend folder
-
-The frontend is a React application built with Vite. React builds the visible screen from small reusable components.
-
-- `package.json` names the frontend dependencies and available commands.
-- `vite.config.js` configures the Vite development tool.
-- `tailwind.config.js` configures Tailwind CSS utility classes used in the page markup.
-- `index.html` provides the single HTML element where React places the application.
-- `src/main.jsx` is the browser entry point: it mounts React into the HTML page.
-- `src/App.jsx` defines every browser URL and decides which pages require a signed-in user.
-- `src/index.css` holds global page styles.
-
-### `frontend/src/context/`
-
-- `AuthContext.jsx` stores the currently signed-in user for the whole frontend. It restores a saved login, provides `login` and `logout` actions, and checks whether a saved token is still valid.
-
-### `frontend/src/services/`
-
-Services keep network calls out of visual components.
-
-- `api.js` creates the shared HTTP client, automatically attaches the login token to requests, redirects to login after an expired session, and exposes authentication and agent-run calls.
-- `dashboardService.js` fetches dashboard data and opens the dashboard live-update connection.
-
-### `frontend/src/pages/`
-
-Pages are the main screens selected by URLs.
-
-- `Login.jsx` displays the Google sign-in button and takes a successful user to the dashboard.
-- `Dashboard.jsx` loads the dashboard data, keeps it refreshed through a WebSocket connection, and combines the dashboard components into one screen.
-- `ProjectsPage.jsx` lists projects and contains the form for creating one.
-- `AgentRunsPage.jsx` starts an AI run, displays its live messages, and lets a human approve or reject the generated plan.
-- `SectionPage.jsx` is a reusable placeholder screen for sections that do not yet have their own full page.
-
-### `frontend/src/components/dashboard/`
-
-These are smaller visual pieces assembled by `Dashboard.jsx`.
-
-- `Sidebar.jsx` is the left navigation menu.
-- `DashboardHeader.jsx` shows the top bar and connection indicator.
-- `KPIGrid.jsx` displays the high-level number cards.
-- `ActiveRuns.jsx` displays currently running AI jobs.
-- `ProjectGrid.jsx` displays project cards.
-- `ApprovalQueue.jsx` displays work waiting for human review.
-- `ActivityTimeline.jsx` displays recent recorded actions.
-- `ErrorPanel.jsx` displays failed runs or other errors.
-- `QuickActions.jsx` displays shortcut buttons.
-- `AgentWorkflow.jsx` displays the workflow stages visually.
-
-## Database folder
-
-- `schema.sql` creates all Supabase tables used by the application: users, projects, agent runs, tasks, agent actions, and approvals. It also adds relationships and access rules between those tables.
-- `README.md` gives database setup notes.
+Run `npm test` (60 tests) and `npm run build` in `frontend/`.
 
 ## Typical request flow
 
-1. The browser starts at `frontend/src/main.jsx` and loads `App.jsx`.
-2. A user signs in on `Login.jsx`; the request goes through `services/api.js` to `backend/routes/auth.py`.
-3. The backend verifies the Google token, saves or finds the user in Supabase, and returns a login token.
-4. On the dashboard, frontend services call backend dashboard routes for data.
-5. When a user starts an agent run, `agent_runs.py` calls the orchestrator.
-6. The orchestrator uses the planner, waits for human approval, then uses the coder, executor, validator, debugger, and reviewer in order.
-7. The frontend receives live events through a WebSocket and updates the run screen.
-
-## Files intentionally not annotated
-
-`package-lock.json`, `server.log`, `server-error.log`, and Vite timestamp/cache files are generated by tools. They are not source code and should not be manually commented or reviewed line by line.
+1. The browser signs in with Google; the backend returns a session token stored in `localStorage`.
+2. The user creates a project -> `projects.py` checks the folder is inside the workspace root and not owned by anyone else.
+3. Starting a run -> `agent_runs.py` looks up the project's repository, `orchestrator.start` creates the run and the planning graph runs in the background.
+4. Each step emits an event: stored in `agent_actions`, kept in memory and pushed over the WebSocket. The run screen merges the stored history with the live stream.
+5. The run waits at the approval gate. Approve -> the execution graph runs; request changes -> the planner revises; reject -> stop.

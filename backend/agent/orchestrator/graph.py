@@ -18,6 +18,16 @@ class WorkflowState(TypedDict, total=False):
     approval_state: str              # Governance status: 'pending', 'approved', or 'rejected'
     validation_passed: bool          # Result of the most recent validation step
     terminal_reason: str             # Error or termination message if workflow stops early
+    # NOTE: LangGraph silently discards any key a node returns that is not declared here, so every
+    # value nodes hand to each other (patch, validation, feedback...) MUST be listed below.
+    patch: str                       # Unified diff produced by the coder for the current task
+    patch_failed: bool               # True when the diff could not be produced or applied
+    patch_error: str                 # Error text from the failed patch step
+    applied_patch: str               # Diff currently applied to the workspace (reverted before a retry)
+    validation: dict[str, Any]       # Serialized ValidationResult from the validator
+    feedback: str                    # Failure diagnosis handed back to the coder on a retry
+    retryable: bool                  # False when another attempt cannot help (e.g. Docker is unavailable)
+    fatal_reason: str                # Set when the coder cannot work at all (for example no API key)
 
 
 # Define a type alias for asynchronous graph node functions.
@@ -77,10 +87,15 @@ def build_execution_graph(task_selector: Node, coder: Node, executor: Node, vali
 
     def after_debugger(state: WorkflowState) -> str:
         """Retry code generation if within retry limit; otherwise stop and request human help."""
-        return "coder" if state.get("retry_count", 0) < retry_limit else "human_intervention"
+        if state.get("retryable") is False:
+            return "human_intervention"
+        # `retry_count` already includes the failure just diagnosed, so `retry_limit` retries are allowed.
+        return "coder" if state.get("retry_count", 0) <= retry_limit else "human_intervention"
 
     async def human_intervention(state: WorkflowState) -> dict[str, Any]:
-        """Terminal node entered when the retry limit has been exhausted."""
+        """Terminal node entered when retries are exhausted or a retry cannot help."""
+        if state.get("retryable") is False:
+            return {"terminal_reason": "Validation cannot continue automatically; human intervention is required."}
         return {"terminal_reason": "Retry limit exhausted; human intervention is required."}
 
     # Initialize the execution state graph.

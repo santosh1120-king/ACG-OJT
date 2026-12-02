@@ -1,148 +1,80 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { lazy, Suspense } from 'react';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { ThemeProvider } from './context/ThemeContext';
+import AppShell from './components/layout/AppShell';
+import { LoadingState } from './components/ui/States';
+import { ToastProvider } from './components/ui/Toast';
 import Login from './pages/Login';
-import Dashboard from './pages/Dashboard';
-import ProjectsPage from './pages/ProjectsPage';
-import AgentRunsPage from './pages/AgentRunsPage';
-import SectionPage from './pages/SectionPage';
-import { ListTodo, Code2, CheckCircle2, Clock, Settings } from 'lucide-react';
+import NotFound from './pages/NotFound';
+
+// Heavier screens load on demand so the sign-in page and first paint stay fast.
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const ProjectsPage = lazy(() => import('./pages/ProjectsPage'));
+const ProjectDetail = lazy(() => import('./pages/ProjectDetail'));
+const Requirements = lazy(() => import('./pages/Requirements'));
+const RunsPage = lazy(() => import('./pages/RunsPage'));
+const RunMonitor = lazy(() => import('./pages/RunMonitor'));
+const Workspace = lazy(() => import('./pages/Workspace'));
+const Reviews = lazy(() => import('./pages/Reviews'));
+const History = lazy(() => import('./pages/History'));
+const Settings = lazy(() => import('./pages/Settings'));
+
+const Splash = () => <div className="grid min-h-screen place-items-center bg-canvas"><LoadingState label="Loading workspace…" /></div>;
 
 // Wrap pages that only signed-in users are allowed to open.
-function ProtectedRoute({ children }) {
+export function ProtectedRoute({ children }) {
   const { user, loading } = useAuth();
-
-  if (loading) return <div className="flex h-screen items-center justify-center font-sans text-slate-500">Loading workspace...</div>;
+  if (loading) return <Splash />;
   if (!user) return <Navigate to="/login" replace />;
-
   return children;
 }
 
 // Keep signed-in users away from pages that only make sense before login.
-function PublicRoute({ children }) {
+export function PublicRoute({ children }) {
   const { user, loading } = useAuth();
-
-  if (loading) return <div className="flex h-screen items-center justify-center font-sans text-slate-500">Loading workspace...</div>;
+  if (loading) return <Splash />;
   if (user) return <Navigate to="/dashboard" replace />;
-
   return children;
 }
 
 // Match each browser URL to the page React should display.
 function AppRoutes() {
   return (
-    <Routes>
-      <Route
-        path="/login"
-        element={
-          <PublicRoute>
-            <Login />
-          </PublicRoute>
-        }
-      />
-      <Route
-        path="/dashboard"
-        element={
-          <ProtectedRoute>
-            <Dashboard />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/projects"
-        element={
-          <ProtectedRoute>
-            <ProjectsPage />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/projects/new"
-        element={
-          <ProtectedRoute>
-            <ProjectsPage />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/runs"
-        element={
-          <ProtectedRoute>
-            <AgentRunsPage />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/requirements"
-        element={
-          <ProtectedRoute>
-            <SectionPage
-              title="Requirements Backlog"
-              description="View and structure raw requirements before passing them to the AI Planner Agent."
-              icon={ListTodo}
-            />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/workspace"
-        element={
-          <ProtectedRoute>
-            <SectionPage
-              title="Repository Workspace"
-              description="Inspect container workspace directories and generated patch files."
-              icon={Code2}
-            />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/reviews"
-        element={
-          <ProtectedRoute>
-            <SectionPage
-              title="Human-in-the-Loop Reviews"
-              description="Review pending task approvals and inspect completed release summaries."
-              icon={CheckCircle2}
-            />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/history"
-        element={
-          <ProtectedRoute>
-            <SectionPage
-              title="Execution History & Audit Log"
-              description="Complete log of past autonomous agent runs, actions, and validation outputs."
-              icon={Clock}
-            />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/settings"
-        element={
-          <ProtectedRoute>
-            <SectionPage
-              title="System Settings"
-              description="Configure Docker container sandboxes, OpenAI models, and Supabase integration."
-              icon={Settings}
-            />
-          </ProtectedRoute>
-        }
-      />
-      <Route path="*" element={<Navigate to="/dashboard" replace />} />
-    </Routes>
+    <Suspense fallback={<LoadingState label="Loading…" />}>
+      <Routes>
+        <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />
+        <Route element={<ProtectedRoute><AppShell /></ProtectedRoute>}>
+          <Route index element={<Navigate to="/dashboard" replace />} />
+          <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/projects" element={<ProjectsPage />} />
+          <Route path="/projects/new" element={<ProjectsPage />} />
+          <Route path="/projects/:projectId" element={<ProjectDetail />} />
+          <Route path="/requirements" element={<Requirements />} />
+          <Route path="/runs" element={<RunsPage />} />
+          <Route path="/runs/:runId" element={<RunMonitor />} />
+          <Route path="/workspace" element={<Workspace />} />
+          <Route path="/reviews" element={<Reviews />} />
+          <Route path="/history" element={<History />} />
+          <Route path="/settings" element={<Settings />} />
+          <Route path="*" element={<NotFound />} />
+        </Route>
+      </Routes>
+    </Suspense>
   );
 }
 
-// Start routing, then make login information available to every page.
+// Start routing, then make login, theme and notifications available to every page.
 export default function App() {
   return (
-    <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-      <AuthProvider>
-        <AppRoutes />
-      </AuthProvider>
-    </BrowserRouter>
+    <ThemeProvider>
+      <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <AuthProvider>
+          <ToastProvider>
+            <AppRoutes />
+          </ToastProvider>
+        </AuthProvider>
+      </BrowserRouter>
+    </ThemeProvider>
   );
 }

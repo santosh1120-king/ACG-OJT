@@ -42,6 +42,8 @@ class Settings(BaseSettings):
     agent_max_retries: int = 2
     # The longest a Docker command may run before it is stopped.
     agent_command_timeout_seconds: int = 120
+    # "production" makes the server refuse to start with an unsafe security configuration.
+    environment: str = "development"
     # Limit context collection and RAG results to predictable sizes.
     rag_chunk_size: int = 1600
     rag_chunk_overlap: int = 200

@@ -21,3 +21,7 @@ frontend/vite.config.js.timestamp-*
 # OS
 .DS_Store
 Thumbs.db
+
+# Frontend environment (use frontend/.env.example as the template)
+frontend/.env
+backend/.venv*/

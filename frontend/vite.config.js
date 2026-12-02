@@ -10,5 +10,12 @@ export default defineConfig({
     proxy: {
       '/auth': 'http://localhost:8000'
     }
-  }
+  },
+  // Component and unit tests run in a simulated browser (jsdom).
+  test: {
+    environment: 'jsdom',
+    globals: true,
+    setupFiles: ['./src/test/setup.js'],
+    css: false,
+  },
 })

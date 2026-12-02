@@ -1,4 +1,6 @@
 """Deterministic repository inspection used before an implementation task is selected."""
+# Import os.walk for fast, prunable directory traversal.
+import os
 # Import Path for reading directory structures safely.
 from pathlib import Path
 
@@ -13,12 +15,22 @@ class ArchitectAgent:
         # Folders that should never be scanned for architectural understanding.
         ignored = {".git", "node_modules", "dist", "build", ".venv", "venv", "__pycache__"}
         
-        # Collect safe, non-binary, moderately sized files (up to 200 files, under 250KB each).
-        files = [
-            str(path.relative_to(root))
-            for path in root.rglob("*")
-            if path.is_file() and not ignored.intersection(path.parts) and path.stat().st_size < 250_000
-        ][:200]
+        # Collect safe, non-binary, moderately sized files (up to 200 files, under 250KB each),
+        # pruning ignored folders so huge dependency trees are never walked.
+        files: list[str] = []
+        for current, dirnames, filenames in os.walk(root):
+            dirnames[:] = [name for name in dirnames if name not in ignored]
+            for filename in filenames:
+                path = Path(current) / filename
+                try:
+                    if path.stat().st_size < 250_000:
+                        files.append(str(path.relative_to(root)))
+                except OSError:
+                    continue
+                if len(files) >= 200:
+                    break
+            if len(files) >= 200:
+                break
 
         # Detect the presence of key technology stacks based on file paths and extensions.
         markers = {

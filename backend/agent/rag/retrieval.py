@@ -6,6 +6,8 @@ usable before those credentials are configured by searching the current project 
 """
 # Import dataclass for structured representation of retrieved code chunks.
 from dataclasses import dataclass
+# Import os.walk for fast, prunable directory traversal.
+import os
 # Import Path for filesystem traversal and file reads.
 from pathlib import Path
 # Import re for regex-based lexical search term extraction.
@@ -14,7 +16,8 @@ import re
 from config import settings
 
 # Directories that must never be read or indexed.
-EXCLUDED_DIRS = {".git", "node_modules", "dist", "build", ".venv", "venv", "__pycache__", ".next"}
+EXCLUDED_DIRS = {".git", "node_modules", "dist", "build", ".venv", "venv", "__pycache__", ".next",
+                 ".pytest_cache", ".mypy_cache", ".ruff_cache", ".tox", ".idea", "coverage", ".cache"}
 # Sensitive files containing secrets or private keys that must be omitted from retrieval context.
 SECRET_NAMES = {".env", ".env.local", ".env.production", "credentials.json", "id_rsa"}
 # File extensions containing readable text/code suitable for context ingestion.
@@ -43,14 +46,20 @@ class ProjectRetriever:
 
     def _safe_files(self, root: Path):
         """Yield project files that are safe to read, excluding secrets, vendor folders, and huge files."""
-        for path in root.rglob("*"):
-            # Skip directories and paths containing excluded directory names.
-            if not path.is_file() or EXCLUDED_DIRS.intersection(path.parts):
-                continue
-            # Skip sensitive files, binary/unsupported suffixes, and files larger than 250KB.
-            if path.name.lower() in SECRET_NAMES or path.suffix.lower() not in TEXT_SUFFIXES or path.stat().st_size > 250_000:
-                continue
-            yield path
+        # os.walk lets us prune excluded folders instead of descending into them (node_modules can hold millions of files).
+        for current, dirnames, filenames in os.walk(root):
+            dirnames[:] = [name for name in dirnames if name not in EXCLUDED_DIRS]
+            for filename in filenames:
+                path = Path(current) / filename
+                # Skip sensitive files, binary/unsupported suffixes, and files larger than 250KB.
+                if filename.lower() in SECRET_NAMES or path.suffix.lower() not in TEXT_SUFFIXES:
+                    continue
+                try:
+                    if path.stat().st_size > 250_000:
+                        continue
+                except OSError:
+                    continue
+                yield path
 
     def retrieve(self, repository_path: str, query: str, limit: int | None = None) -> list[dict]:
         """Search the repository for excerpts matching search terms in the user query."""

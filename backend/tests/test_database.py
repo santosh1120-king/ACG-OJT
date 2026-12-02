@@ -34,8 +34,9 @@ class TestDatabase(unittest.TestCase):
         table.update({"name": "Updated"})
         self.assertEqual(table._update_data, {"name": "Updated"})
 
-    @patch("httpx.get")
-    def test_table_execute_select(self, mock_get):
+    @patch("database._http")
+    def test_table_execute_select(self, mock_http):
+        mock_get = mock_http.return_value.get
         """Verify table.execute() runs select when no insert/update data exists."""
         mock_resp = MagicMock()
         mock_resp.json.return_value = [{"id": "1", "name": "Item"}]
@@ -51,8 +52,9 @@ class TestDatabase(unittest.TestCase):
         self.assertIn("select=id", mock_get.call_args[0][0])
         self.assertIn("active=eq.true", mock_get.call_args[0][0])
 
-    @patch("httpx.post")
-    def test_table_execute_insert(self, mock_post):
+    @patch("database._http")
+    def test_table_execute_insert(self, mock_http):
+        mock_post = mock_http.return_value.post
         """Verify table.execute() routes to insert when _insert_data is set."""
         mock_resp = MagicMock()
         mock_resp.json.return_value = [{"id": "new-id"}]
@@ -67,8 +69,9 @@ class TestDatabase(unittest.TestCase):
         self.assertEqual(mock_post.call_args[1]["json"], {"title": "New"})
         self.assertEqual(mock_post.call_args[1]["headers"]["Prefer"], "return=representation")
 
-    @patch("httpx.patch")
-    def test_table_execute_update(self, mock_patch):
+    @patch("database._http")
+    def test_table_execute_update(self, mock_http):
+        mock_patch = mock_http.return_value.patch
         """Verify table.execute() routes to update when _update_data is set."""
         mock_resp = MagicMock()
         mock_resp.json.return_value = [{"id": "1", "status": "done"}]

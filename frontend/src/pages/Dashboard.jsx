@@ -1,187 +1,164 @@
-import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Activity, AlertCircle, CheckCircle2, FolderKanban, ListTodo, Plus, PlayCircle, ShieldQuestion, Sparkles } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { useNavigate } from 'react-router-dom';
-import { dashboardService } from '../services/dashboardService';
+import { useLive } from '../context/LiveContext';
+import { useAsync } from '../hooks/useAsync';
+import { useDebouncedTick } from '../hooks/useDebouncedTick';
+import { dashboardAPI, projectsAPI, systemAPI } from '../services/api';
+import { errorMessage, greeting, plainTitle, timeAgo } from '../lib/format';
+import Button from '../components/ui/Button';
+import { Card, CardHeader } from '../components/ui/Card';
+import MetricCard from '../components/ui/MetricCard';
+import PageHeader from '../components/ui/PageHeader';
+import { EmptyState, ErrorState, LoadingState } from '../components/ui/States';
+import EventTimeline from '../components/runs/EventTimeline';
+import RunCard from '../components/runs/RunCard';
+import ProjectCard from '../components/projects/ProjectCard';
+import SetupChecklist from '../components/dashboard/SetupChecklist';
+import StatusBadge from '../components/ui/StatusBadge';
 
-import Sidebar from '../components/dashboard/Sidebar';
-import DashboardHeader from '../components/dashboard/DashboardHeader';
-import KPIGrid from '../components/dashboard/KPIGrid';
-import ActiveRuns from '../components/dashboard/ActiveRuns';
-import ProjectGrid from '../components/dashboard/ProjectGrid';
-import ApprovalQueue from '../components/dashboard/ApprovalQueue';
-import ActivityTimeline from '../components/dashboard/ActivityTimeline';
-import ErrorPanel from '../components/dashboard/ErrorPanel';
-import QuickActions from '../components/dashboard/QuickActions';
-import { ArrowUpRight, Sparkles, TerminalSquare } from 'lucide-react';
+const AGENTS = ['planner', 'architect', 'coder', 'executor', 'validator', 'debugger', 'reviewer'];
 
+/** Real numbers only: everything comes from the backend, scoped to the signed-in user. */
 export default function Dashboard() {
-  // Store the data and connection state needed to draw the dashboard.
   const { user } = useAuth();
+  const { tick } = useLive();
   const navigate = useNavigate();
 
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [isConnected, setIsConnected] = useState(false);
-
-  const [dashboardData, setDashboardData] = useState({
-    projects: [],
-    activeRuns: [],
-    pendingApprovals: [],
-    activities: [],
-    errors: [],
-    stats: {
-      totalProjects: 0,
-      activeProjects: 0,
-      activeRuns: 0,
-      executingRuns: 0,
-      tasksCompleted: 0,
-      pendingReviews: 0,
-    }
-  });
-
-  useEffect(() => {
-    // Load data once, then refresh it whenever the backend sends a live event.
-    loadDashboardData();
-    
-    const socket = dashboardService.connectDashboardEvents((event) => {
-      loadDashboardData(false);
-    });
-
-    if (socket && typeof socket.addEventListener === 'function') {
-      socket.addEventListener('open', () => setIsConnected(true));
-      socket.addEventListener('close', () => setIsConnected(false));
-      socket.addEventListener('error', () => setIsConnected(false));
-    }
-
-    return () => {
-      if (socket && typeof socket.closeSafely === 'function') socket.closeSafely();
-      setIsConnected(false);
-    };
+  const overview = useAsync(async () => {
+    const [summary, active, approvals, activity, errors, projects] = await Promise.all([
+      dashboardAPI.summary(), dashboardAPI.activeRuns(), dashboardAPI.approvals(), dashboardAPI.activity(), dashboardAPI.errors(), projectsAPI.list(),
+    ]);
+    return { summary, active, approvals, activity, errors, projects };
   }, []);
+  // The status probe can take a few seconds (it checks Docker), so it loads separately and never blocks the page.
+  const system = useAsync(() => systemAPI.status(), []);
 
-  const loadDashboardData = async (showLoading = true) => {
-    // Request independent dashboard data at the same time to make the screen load faster.
-    if (showLoading) setLoading(true);
-    setError(null);
-    try {
-      const [projects, activeRuns, pendingApprovals, activities, errors] = await Promise.all([
-        dashboardService.getProjects(),
-        dashboardService.getActiveRuns(),
-        dashboardService.getPendingApprovals(),
-        dashboardService.getRecentActivity(),
-        dashboardService.getErrors()
-      ]);
+  useDebouncedTick(tick, () => overview.reload({ silent: true }));
 
-      // Turn raw lists into the summary numbers shown at the top of the page.
-      const stats = {
-        totalProjects: projects.length,
-        activeProjects: projects.filter(p => p.status !== 'Completed').length,
-        activeRuns: activeRuns.length,
-        executingRuns: activeRuns.filter(r => r.state === 'IMPLEMENTING' || r.state === 'EXECUTING').length,
-        tasksCompleted: projects.reduce((total, project) => total + (project.tasksCompleted || 0), 0),
-        pendingReviews: pendingApprovals.length,
-      };
-
-      setDashboardData({
-        projects,
-        activeRuns,
-        pendingApprovals,
-        activities,
-        errors,
-        stats
-      });
-    } catch (err) {
-      setError('Failed to load dashboard data. Please try again.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  if (loading) {
-    return (
-      <div className="flex h-screen bg-slate-50 items-center justify-center">
-        <div className="flex flex-col items-center gap-4">
-          <div className="w-12 h-12 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin"></div>
-          <p className="text-slate-500 font-medium">Loading workspace...</p>
-        </div>
-      </div>
-    );
+  if (overview.loading && !overview.data) return <LoadingState label="Loading your dashboard…" />;
+  if (overview.error && !overview.data) {
+    return <ErrorState title="Could not load the dashboard" message={errorMessage(overview.error)} onRetry={() => overview.reload()} />;
   }
 
+  const { summary, active, approvals, activity, errors, projects } = overview.data;
+  const first = (user?.name || '').split(' ')[0];
+  const currentAgent = active.find((run) => run.status === 'running')?.current_agent;
+
   return (
-    <div className="flex h-screen bg-slate-50 overflow-hidden font-sans">
-      <Sidebar />
-      
-      <div className="flex-1 flex flex-col overflow-hidden">
-        <DashboardHeader isConnected={isConnected} />
-        
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
-          <div className="max-w-7xl mx-auto space-y-6">
-            
-            {/* Welcome Section */}
-            <div className="relative overflow-hidden rounded-2xl bg-slate-950 p-6 sm:p-8 shadow-xl shadow-indigo-950/15">
-              <div className="absolute -right-24 -top-28 h-72 w-72 rounded-full bg-indigo-500/30 blur-3xl" />
-              <div className="absolute bottom-0 left-1/3 h-36 w-72 rounded-full bg-cyan-400/10 blur-3xl" />
-              <div className="relative flex flex-col sm:flex-row justify-between items-start sm:items-center gap-6">
-                <div>
-                  <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-indigo-300/20 bg-indigo-400/10 px-3 py-1 text-xs font-semibold text-indigo-200">
-                    <Sparkles className="h-3.5 w-3.5" /> Autonomous development workspace
-                  </div>
-                  <h1 className="text-3xl font-bold tracking-tight text-white">Good morning, {user?.name?.split(' ')[0] || 'Developer'}.</h1>
-                  <p className="mt-2 max-w-xl text-sm text-slate-300">Plan features, supervise agents, and ship changes from one project-aware command center.</p>
-                </div>
-                <div className="flex gap-3 w-full sm:w-auto">
-                  <button onClick={() => navigate('/runs')} className="flex-1 sm:flex-none px-4 py-2.5 bg-white/10 text-white border border-white/15 rounded-xl text-sm font-semibold hover:bg-white/15 transition-colors flex items-center justify-center gap-2">
-                    <TerminalSquare className="h-4 w-4" /> Start Agent Run
-                  </button>
-                  <button onClick={() => navigate('/projects/new')} className="flex-1 sm:flex-none px-4 py-2.5 bg-white text-slate-950 rounded-xl text-sm font-bold hover:bg-indigo-50 transition-colors shadow-lg flex items-center justify-center gap-2">
-                    New Project <ArrowUpRight className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-            </div>
+    <div className="space-y-6">
+      <PageHeader
+        title={`${greeting()}${first ? `, ${first}` : ''}`}
+        description="Here is what your agents are working on."
+        actions={(
+          <>
+            <Button icon={Plus} onClick={() => navigate('/projects/new')}>New project</Button>
+            <Button variant="primary" icon={PlayCircle} onClick={() => navigate('/runs')}>Start agent run</Button>
+          </>
+        )}
+      />
 
-            {error && (
-              <div className="bg-rose-50 text-rose-700 p-4 rounded-lg border border-rose-200 text-sm flex items-center justify-between">
-                <span>{error}</span>
-                <button onClick={() => loadDashboardData()} className="font-medium underline">Retry</button>
-              </div>
+      <SetupChecklist status={system.data} />
+
+      <section aria-label="Key metrics" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard icon={FolderKanban} label="Projects" value={summary.projects} hint={`${summary.runs_total} total ${summary.runs_total === 1 ? 'run' : 'runs'}`} to="/projects" />
+        <MetricCard icon={Activity} tone="info" label="Active runs" value={summary.active_runs} hint={summary.active_runs ? 'Planning, running or waiting' : 'Nothing running right now'} to="/runs" />
+        <MetricCard icon={ShieldQuestion} tone="warn" label="Awaiting approval" value={summary.awaiting_approval} hint="Plans that need your decision" to="/reviews" />
+        <MetricCard icon={CheckCircle2} tone="ok" label="Tasks completed" value={summary.tasks_completed} hint={`of ${summary.tasks_total} planned · ${summary.failed_runs} failed ${summary.failed_runs === 1 ? 'run' : 'runs'}`} to="/history" />
+      </section>
+
+      <div className="grid gap-6 xl:grid-cols-3">
+        <div className="min-w-0 space-y-6 xl:col-span-2">
+          {approvals.length > 0 ? (
+            <section aria-labelledby="approvals-heading">
+              <h2 id="approvals-heading" className="mb-3 flex items-center gap-2 text-section-title text-ink">
+                <ShieldQuestion className="h-5 w-5 text-warn" aria-hidden="true" /> Waiting for your approval
+                <span className="rounded-full bg-warn-soft px-2 py-0.5 text-meta font-bold text-warn">{approvals.length}</span>
+              </h2>
+              <ul className="space-y-3">
+                {approvals.map((approval) => (
+                  <li key={approval.id}>
+                    <Card className="flex flex-wrap items-center justify-between gap-3 !p-4">
+                      <div className="min-w-0">
+                        <p className="text-secondary font-semibold text-ink">{approval.project_name} <span className="font-normal text-ink-3">· {approval.tasks.length} planned {approval.tasks.length === 1 ? 'task' : 'tasks'}</span></p>
+                        <p className="truncate text-secondary text-ink-2">{plainTitle(approval.requirement, 110)}</p>
+                      </div>
+                      <Button variant="primary" size="sm" onClick={() => navigate(`/runs/${approval.id}`)}>Review plan</Button>
+                    </Card>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
+          <section aria-labelledby="active-heading">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 id="active-heading" className="text-section-title text-ink">Active agent runs</h2>
+              <Link to="/runs" className="text-secondary font-medium text-brand hover:underline">All runs</Link>
+            </div>
+            {active.length === 0 ? (
+              <Card padded={false}><EmptyState icon={PlayCircle} title="No active runs" message="Start a run to have the agents plan and implement a requirement."
+                action={<Button variant="primary" size="sm" onClick={() => navigate('/runs')}>Start agent run</Button>} /></Card>
+            ) : (
+              <div className="space-y-3">{active.map((run) => <RunCard key={run.id} run={run} />)}</div>
             )}
+          </section>
 
-            {/* KPI Summary */}
-            <KPIGrid stats={dashboardData.stats} />
-
-            <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-              {/* Main Column (Active Runs & Approvals) */}
-              <div className="xl:col-span-2 space-y-6">
-                
-                {dashboardData.pendingApprovals.length > 0 && (
-                  <ApprovalQueue approvals={dashboardData.pendingApprovals} />
-                )}
-
-                <section>
-                  <h2 className="text-lg font-bold text-slate-800 mb-4">Active Agent Runs</h2>
-                  <ActiveRuns runs={dashboardData.activeRuns} />
-                </section>
-
-                <ProjectGrid projects={dashboardData.projects} />
-                
-              </div>
-
-              {/* Side Column (Activity, Errors, Quick Actions) */}
-              <div className="space-y-6">
-                <QuickActions />
-                
-                {dashboardData.errors.length > 0 && (
-                  <ErrorPanel errors={dashboardData.errors} />
-                )}
-                
-                <ActivityTimeline activities={dashboardData.activities} />
-              </div>
+          <section aria-labelledby="projects-heading">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 id="projects-heading" className="text-section-title text-ink">Projects</h2>
+              <Link to="/projects" className="text-secondary font-medium text-brand hover:underline">View all</Link>
             </div>
+            {projects.length === 0 ? (
+              <Card padded={false}><EmptyState icon={FolderKanban} title="No projects yet" message="Register a repository folder to give the agents something to work on."
+                action={<Button variant="primary" size="sm" icon={Plus} onClick={() => navigate('/projects/new')}>Create project</Button>} /></Card>
+            ) : (
+              <div className="grid gap-4 md:grid-cols-2 [&>*]:min-w-0">{projects.slice(0, 4).map((project) => <ProjectCard key={project.id} project={project} />)}</div>
+            )}
+          </section>
+        </div>
 
-          </div>
-        </main>
+        <div className="min-w-0 space-y-6">
+          <Card>
+            <CardHeader icon={Sparkles} title="Agent pipeline" description={currentAgent ? `Now working: ${currentAgent}` : 'Idle'} />
+            <ol className="mt-4 flex flex-wrap gap-1.5" aria-label="Agents">
+              {AGENTS.map((agent) => (
+                <li key={agent} className={`rounded-full border px-2.5 py-1 text-meta font-medium capitalize ${agent === currentAgent ? 'border-info bg-info-soft text-info' : 'border-line text-ink-3'}`}>{agent}</li>
+              ))}
+            </ol>
+          </Card>
+
+          <Card>
+            <CardHeader icon={ListTodo} title="Quick actions" />
+            <div className="mt-3 grid gap-2">
+              <Button className="justify-start" icon={Plus} onClick={() => navigate('/projects/new')}>New project</Button>
+              <Button className="justify-start" icon={ListTodo} onClick={() => navigate('/requirements')}>Add requirements</Button>
+              <Button className="justify-start" icon={ShieldQuestion} onClick={() => navigate('/reviews')}>Review plans</Button>
+            </div>
+          </Card>
+
+          {errors.length > 0 ? (
+            <Card className="border-bad/30">
+              <CardHeader icon={AlertCircle} title="Failed runs" description="These stopped and need attention." />
+              <ul className="mt-3 divide-y divide-line">
+                {errors.map((failure) => (
+                  <li key={failure.id} className="py-2.5 first:pt-0 last:pb-0">
+                    <Link to={`/runs/${failure.id}`} className="block rounded hover:bg-sunken">
+                      <p className="flex items-center justify-between gap-2 text-secondary font-medium text-ink">{failure.project_name || 'Run'} <StatusBadge status="failed" /></p>
+                      <p className="truncate text-meta text-ink-3">{failure.message}</p>
+                      <p className="text-meta text-ink-3">{timeAgo(failure.updated_at)}</p>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          ) : null}
+
+          <Card>
+            <CardHeader icon={Activity} title="Recent activity" />
+            <div className="mt-4"><EventTimeline events={activity} newestFirst={false} compact emptyText="Activity from your runs will appear here." /></div>
+          </Card>
+        </div>
       </div>
     </div>
   );

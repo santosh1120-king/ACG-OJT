@@ -6,3 +6,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /
 
 # Commands inside the container run from this mounted project directory.
 WORKDIR /workspace
+
+# Provide a test runner so generated validation commands such as `pytest -q` work without network access
+# (containers run with --network none, so nothing can be installed at run time).
+RUN pip install --no-cache-dir pytest
