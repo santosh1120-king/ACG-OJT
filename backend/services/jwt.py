@@ -69,5 +69,9 @@ async def get_current_user(
             detail="User not found",
         )
 
+    # Also applies to tokens issued before the allowlist was set or changed.
+    if not settings.email_allowed(result.data[0].get("email")):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This account is not allowed to use this app.")
+
     # Return the first matching user because IDs are unique.
     return result.data[0]

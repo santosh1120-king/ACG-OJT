@@ -44,6 +44,8 @@ class Settings(BaseSettings):
     agent_command_timeout_seconds: int = 120
     # "production" makes the server refuse to start with an unsafe security configuration.
     environment: str = "development"
+    # Comma-separated emails allowed to use the app. Empty means any Google account may sign in.
+    allowed_emails: str = ""
     # Limit context collection and RAG results to predictable sizes.
     rag_chunk_size: int = 1600
     rag_chunk_overlap: int = 200
@@ -52,6 +54,11 @@ class Settings(BaseSettings):
     def workspace_root_path(self) -> Path:
         """Return the resolved host workspace root used for path containment checks."""
         return Path(self.agent_workspace_root).expanduser().resolve()
+
+    def email_allowed(self, email: str | None) -> bool:
+        """True when no allowlist is configured, or the email is on it (case-insensitive)."""
+        allowed = {item.strip().lower() for item in self.allowed_emails.split(",") if item.strip()}
+        return not allowed or (email or "").strip().lower() in allowed
 
     def cors_origin_list(self) -> list[str]:
         """Return configured CORS origins, retaining local development defaults."""

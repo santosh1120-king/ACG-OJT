@@ -6,6 +6,7 @@ from models.user import TokenResponse, UserResponse
 from services.google import verify_google_token
 from services.jwt import create_access_token, get_current_user
 from database import get_supabase
+from config import settings
 from datetime import datetime, timezone
 
 # Every endpoint in this file begins with `/auth`.
@@ -31,6 +32,10 @@ async def google_login(body: GoogleLoginRequest | None = None, token: str | None
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=str(e),
         )
+
+    # Refuse accounts outside the allowlist before anything is stored about them.
+    if not settings.email_allowed(google_user["email"]):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This account is not allowed to use this app.")
 
     # Use the shared database connection to look up or create the user.
     supabase = get_supabase()
