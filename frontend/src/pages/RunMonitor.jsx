@@ -30,7 +30,7 @@ const CONNECTION = {
 function hintFor(error) {
   const text = (error || '').toLowerCase();
   if (text.includes('docker')) return 'Start Docker and build the sandbox image, then start a new run.';
-  if (text.includes('api key')) return 'Add GEMINI_API_KEY or OPENAI_API_KEY to backend/.env and restart the backend.';
+  if (text.includes('api key')) return 'Add GROQ_API_KEY, GEMINI_API_KEY or OPENAI_API_KEY to backend/.env and restart the backend.';
   if (text.includes('retry limit')) return 'The agents could not fix the failure automatically. Check the Validation tab for the test output, then adjust the requirement or fix it by hand in the workspace.';
   if (text.includes('restarted')) return 'The server restarted while this run was in progress. Start a new run to continue.';
   return 'Open the Validation and Timeline tabs to see where it stopped.';

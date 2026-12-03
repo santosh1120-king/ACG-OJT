@@ -115,7 +115,7 @@ function SystemTab() {
           <Row icon={KeyRound} title="Database key" ok={s.database.key_role !== 'anon'}
             detail={`The server is using a "${s.database.key_role}" key.`} fix={fixFor('key')} />
           <Row icon={Cpu} title="AI provider" ok={s.llm.configured}
-            detail={s.llm.configured ? `${s.llm.provider === 'gemini' ? 'Gemini' : 'OpenAI'} · model ${s.llm.model}` : 'No provider key is set.'} fix={fixFor('llm')} />
+            detail={s.llm.configured ? `${{ groq: 'Groq', gemini: 'Gemini', openai: 'OpenAI' }[s.llm.provider] || s.llm.provider} · model ${s.llm.model}` : 'No provider key is set.'} fix={fixFor('llm')} />
           <Row icon={ShieldCheck} title="Docker sandbox" ok={s.docker.available}
             detail={s.docker.available ? `Docker is running. Sandbox image: ${s.docker.image}` : 'Docker is not reachable.'} fix={fixFor('docker')} />
           <Row icon={KeyRound} title="Session security" ok={!s.security.default_jwt_secret}

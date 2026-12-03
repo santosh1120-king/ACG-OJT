@@ -9,6 +9,7 @@ def _secret_values() -> list[str]:
         settings.jwt_secret_key,
         settings.openai_api_key,
         settings.gemini_api_key,
+        settings.groq_api_key,
     ]
     # Very short values would redact ordinary words, so only treat real keys as secrets.
     return [value for value in candidates if value and len(value) >= 8]

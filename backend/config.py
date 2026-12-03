@@ -30,6 +30,11 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     # The Gemini model name used by those agents.
     gemini_model: str = "gemini-3.8-flash"
+    # Groq key and model. When set, Groq is used instead of Gemini or OpenAI.
+    groq_api_key: str = ""
+    groq_model: str = "openai/gpt-oss-120b"
+    # How many characters of project code to send per Groq request (the free tier has a small token budget).
+    groq_context_chars: int = 12000
     # Comma-separated browser origins allowed to call the deployed API.
     cors_origins: str = ""
     # The folder made available to the isolated coding container.

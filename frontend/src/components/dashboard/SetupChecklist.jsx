@@ -25,7 +25,7 @@ export function setupIssues(status, hosted = isHostedSite()) {
     issues.push({ id: 'key', title: 'Backend is using the public anon key', fix: 'Set SUPABASE_KEY to the service_role key, then run database/security_rls.sql to lock down public access.' });
   }
   if (!status.llm.configured) {
-    issues.push({ id: 'llm', title: 'No AI provider key configured', fix: 'Set GEMINI_API_KEY or OPENAI_API_KEY in backend/.env. Without one, plans are a single placeholder task and no code is written.' });
+    issues.push({ id: 'llm', title: 'No AI provider key configured', fix: 'Set GROQ_API_KEY, GEMINI_API_KEY or OPENAI_API_KEY in backend/.env. Without one, plans are a single placeholder task and no code is written.' });
   }
   if (!status.docker.available) {
     issues.push(hosted

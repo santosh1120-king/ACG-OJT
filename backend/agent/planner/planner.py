@@ -6,6 +6,7 @@ from models.agent import TaskPlanItem
 from agent.executor.command_policy import CommandPolicy
 # Import application settings to check for provider credentials.
 from config import settings
+from agent.llm import groq_json
 
 MAX_TASKS = 20
 DEFAULT_VALIDATION = "python -m compileall ."
@@ -15,7 +16,8 @@ PLANNER_INSTRUCTIONS = (
     "Return JSON only in the form {\"tasks\": [...]}. Every task must include: task_id (task-1, task-2, ...), "
     "title, description, dependencies (list of task_ids that must finish first), priority (integer 1=highest to 5), "
     "estimated_complexity (low|medium|high), acceptance_criteria (list of measurable conditions), and "
-    "validation_commands (safe shell commands that run offline inside a sandbox, such as test or compile commands)."
+    "validation_commands (safe shell commands that run offline inside a sandbox, such as test or compile commands). Every task must create or change files: never add a task that only runs, "
+    "verifies or reviews (testing belongs in validation_commands). Prefer as few tasks as possible."
 )
 
 
@@ -76,6 +78,14 @@ class PlannerAgent:
         prompt = f"{PLANNER_INSTRUCTIONS}\n\nRequirement:\n{requirement}"
         if context:
             prompt += f"\n\nRelevant existing code excerpts:\n{context}"
+
+        if settings.groq_api_key:
+            raw = await groq_json(PLANNER_INSTRUCTIONS, prompt[len(PLANNER_INSTRUCTIONS):][:settings.groq_context_chars])
+            try:
+                tasks = [TaskPlanItem.model_validate(item) for item in json.loads(raw)["tasks"]]
+            except (KeyError, TypeError, ValueError) as error:
+                raise ValueError("The planner model returned a plan in an unexpected format.") from error
+            return normalize_tasks(tasks), "groq"
 
         if settings.gemini_api_key:
             from google import genai

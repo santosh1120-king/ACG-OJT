@@ -71,13 +71,13 @@ async def system_status(current_user: dict = Depends(get_current_user)):
     if _cache["value"] and now - _cache["at"] < CACHE_SECONDS:
         return _cache["value"]
     database, docker = await asyncio.gather(asyncio.to_thread(probe_database), orchestrator.executor.is_available())
-    provider = "gemini" if settings.gemini_api_key else "openai" if settings.openai_api_key else "none"
+    provider = "groq" if settings.groq_api_key else "gemini" if settings.gemini_api_key else "openai" if settings.openai_api_key else "none"
     value = {
         "database": database,
         "llm": {
             "provider": provider,
             "configured": provider != "none",
-            "model": settings.gemini_model if provider == "gemini" else settings.openai_model if provider == "openai" else None,
+            "model": {"groq": settings.groq_model, "gemini": settings.gemini_model, "openai": settings.openai_model}.get(provider),
         },
         "docker": {"available": docker, "image": settings.docker_image},
         "agent": {
