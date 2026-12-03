@@ -18,7 +18,14 @@ _cache: dict = {"at": 0.0, "value": None}
 
 
 def supabase_key_role() -> str:
-    """Read the `role` claim of the configured Supabase key (anon, service_role) without verifying it."""
+    """Classify the configured Supabase key as `anon` (public) or `service_role` (server) without verifying it.
+
+    Newer `sb_publishable_` / `sb_secret_` keys are not JWTs; they map to the same two roles.
+    """
+    if settings.supabase_key.startswith("sb_publishable_"):
+        return "anon"
+    if settings.supabase_key.startswith("sb_secret_"):
+        return "service_role"
     try:
         segment = settings.supabase_key.split(".")[1]
         segment += "=" * (-len(segment) % 4)

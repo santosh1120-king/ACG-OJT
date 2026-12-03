@@ -31,6 +31,11 @@ class TestSystemRoutes(ApiTestCase):
         self.assertEqual(data["llm"]["provider"], "none")
         self.assertFalse(data["docker"]["available"])
 
+    def test_new_style_supabase_keys_are_classified(self):
+        for key, role in (("sb_publishable_abc", "anon"), ("sb_secret_abc", "service_role"), ("not-a-key", "unknown")):
+            with patch("config.settings.supabase_key", key):
+                self.assertEqual(system.supabase_key_role(), role, key)
+
     def test_profile_name_can_be_updated_but_not_email(self):
         response = self.client.patch("/auth/me", json={"name": "  Alice B  ", "email": "evil@x.com"},
                                      headers=self.as_user(self.alice))
