@@ -2,8 +2,13 @@ import { Link } from 'react-router-dom';
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { Card, CardHeader } from '../ui/Card';
 
+/** True when the app is served from a public address rather than the developer's own machine. */
+export const isHostedSite = (hostname = window.location.hostname) => !['localhost', '127.0.0.1', '[::1]'].includes(hostname);
+
+export const HOSTED_DOCKER_NOTE = 'You can plan and review runs here, but approved plans cannot execute on this hosted version. Run the app on a machine with Docker to execute code.';
+
 /** Turn the backend's system status into a list of things the operator still has to set up. */
-export function setupIssues(status) {
+export function setupIssues(status, hosted = isHostedSite()) {
   if (!status) return [];
   const issues = [];
   if (!status.database.reachable) {
@@ -23,7 +28,9 @@ export function setupIssues(status) {
     issues.push({ id: 'llm', title: 'No AI provider key configured', fix: 'Set GEMINI_API_KEY or OPENAI_API_KEY in backend/.env. Without one, plans are a single placeholder task and no code is written.' });
   }
   if (!status.docker.available) {
-    issues.push({ id: 'docker', title: 'Docker is not available', fix: `Install and start Docker, then build the sandbox image (${status.docker.image}). Code execution and validation need it.` });
+    issues.push(hosted
+      ? { id: 'docker', title: 'Code execution is not available on this site', fix: HOSTED_DOCKER_NOTE }
+      : { id: 'docker', title: 'Docker is not available', fix: `Install and start Docker, then build the sandbox image (${status.docker.image}). Code execution and validation need it.` });
   }
   if (status.security.default_jwt_secret) {
     issues.push({ id: 'jwt', title: 'Default JWT secret in use', fix: 'Set JWT_SECRET_KEY to a long random value.' });
@@ -43,11 +50,13 @@ export default function SetupChecklist({ status }) {
       </Card>
     );
   }
+  // On the hosted site a missing sandbox is a known limit, not something the visitor has to set up.
+  const limitOnly = isHostedSite() && issues.length === 1 && issues[0].id === 'docker';
   return (
     <Card className="border-warn/40 bg-warn-soft/40">
       <CardHeader
         icon={AlertTriangle}
-        title={`Setup needed (${issues.length})`}
+        title={limitOnly ? 'Hosted version' : `Setup needed (${issues.length})`}
         description="These items limit what the agent can do right now."
         actions={<Link to="/settings?tab=system" className="text-secondary font-medium text-brand hover:underline">View details</Link>}
       />

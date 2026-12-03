@@ -15,6 +15,7 @@ import { EmptyState, ErrorState, LoadingState } from '../components/ui/States';
 import { useToast } from '../components/ui/Toast';
 import ProjectSelect from '../components/projects/ProjectSelect';
 import RunCard from '../components/runs/RunCard';
+import { HOSTED_DOCKER_NOTE, isHostedSite } from '../components/dashboard/SetupChecklist';
 
 const FILTERS = [
   { value: '', label: 'All runs' },
@@ -101,7 +102,7 @@ export default function RunsPage() {
                 <p role="note" className="flex gap-2 rounded-control bg-warn-soft p-3 text-secondary text-ink-2"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-warn" aria-hidden="true" />No AI key is configured on the server, so the plan will be a single placeholder task and no code can be written.</p>
               ) : null}
               {status && !status.docker.available ? (
-                <p role="note" className="flex gap-2 rounded-control bg-warn-soft p-3 text-secondary text-ink-2"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-warn" aria-hidden="true" />Docker is not available, so approved plans cannot be executed or validated yet.</p>
+                <p role="note" className="flex gap-2 rounded-control bg-warn-soft p-3 text-secondary text-ink-2"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-warn" aria-hidden="true" />{isHostedSite() ? HOSTED_DOCKER_NOTE : 'Docker is not available, so approved plans cannot be executed or validated yet.'}</p>
               ) : null}
               {error ? <p role="alert" className="rounded-control bg-bad-soft p-3 text-secondary text-bad">{error}</p> : null}
               <Button type="submit" variant="primary" icon={PlayCircle} loading={starting} disabled={!canStart}>Start agent run</Button>
